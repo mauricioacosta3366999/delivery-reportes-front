@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/Card'
 import { Icon } from '@/components/ui/Icon'
 import { codigoPedido } from '@/features/pedidos/numero'
 import { accionesDisponibles, estaAsignado } from '@/features/pedidos/permisos'
+import { metodoCobro, metodosCobro } from '@/features/pedidos/cobro'
 import { EstadoBadge } from '@/features/pedidos/components/EstadoBadge'
 import { SubirBoletaButton, VerBoletaButton } from '@/features/pedidos/components/Boleta'
 import { NoCobrar, TelLink, UbicacionLink } from '@/features/pedidos/components/PedidoDetalle'
@@ -84,7 +85,12 @@ export function EntregaCard({ pedido, usuario, onAccion, cargando }: Props) {
       </div>
 
       <div className="mt-auto space-y-3 border-t border-linea p-4 sm:p-5">
-        {pedido.pagoDirectoVendedor ? (
+        {pedido.estado === 'ENTREGADO' ? (
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-sm text-gris">Cobro</span>
+            <span className="font-bold text-azul-900">{metodosCobro[metodoCobro(pedido)].label}</span>
+          </div>
+        ) : pedido.pagoDirectoVendedor ? (
           <NoCobrar />
         ) : (
           <div className="flex items-baseline justify-between">

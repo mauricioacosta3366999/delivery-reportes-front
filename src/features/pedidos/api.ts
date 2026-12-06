@@ -6,6 +6,11 @@ import type { CreatePedidoPayload, Pedido, PedidoFiltros, UpdatePedidoPayload } 
 
 export type Transicion = 'tomar' | 'entregar' | 'cancelar'
 
+/** Único body aceptado por una transición: el método de cobro al entregar (CU-08). */
+export interface TransicionBody {
+  pagoDirectoVendedor: boolean
+}
+
 /** Traduce los filtros de UI (días calendario) al contrato de la API (ISO con offset, [desde, hasta)). */
 export function toListQuery({ desde, hasta, ...rest }: PedidoFiltros) {
   return {
@@ -20,8 +25,9 @@ export const pedidosApi = {
   get: (id: string) => apiFetch<Pedido>(`/pedidos/${id}`),
   create: (payload: CreatePedidoPayload) => apiFetch<Pedido>('/pedidos', { method: 'POST', body: payload }),
   update: (id: string, payload: UpdatePedidoPayload) => apiFetch<Pedido>(`/pedidos/${id}`, { method: 'PATCH', body: payload }),
-  // Las transiciones no llevan body: el backend rechaza campos desconocidos.
-  transicion: (id: string, accion: Transicion) => apiFetch<Pedido>(`/pedidos/${id}/${accion}`, { method: 'POST' }),
+  // Tomar y cancelar no llevan body (el backend rechaza campos desconocidos).
+  // Entregar manda cómo se cobró (CU-08): `pagoDirectoVendedor` true = transferencia al vendedor, false = contraentrega.
+  transicion: (id: string, accion: Transicion, body?: TransicionBody) => apiFetch<Pedido>(`/pedidos/${id}/${accion}`, { method: 'POST', body }),
   /** CU-12: asignar, cambiar o liberar (`null`) el delivery. Solo ADMIN. */
   resumenDeliverys: () => apiFetch<ResumenDeliverys>('/pedidos/resumen-deliverys'),
   asignar: (id: string, repartidorId: string | null) => apiFetch<Pedido>(`/pedidos/${id}/asignar`, { method: 'POST', body: { repartidorId } }),
@@ -113,7 +119,7 @@ export function useTransicionPedido() {
   const sync = useSyncPedido()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, accion }: { id: string; accion: Transicion }) => pedidosApi.transicion(id, accion),
+    mutationFn: ({ id, accion, body }: { id: string; accion: Transicion; body?: TransicionBody }) => pedidosApi.transicion(id, accion, body),
     onSuccess: sync,
     // Un 409 significa que el pedido cambió: refrescar para mostrar el estado real.
     onError: (_error, { id }) => {

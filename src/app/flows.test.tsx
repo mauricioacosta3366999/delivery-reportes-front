@@ -245,25 +245,64 @@ describe('pedidos asignados (CU-07, CU-12, CU-13)', () => {
     expect(tomarBody).toBe('')
   })
 
-  it('al entregar no pide confirmar quién cobró: manda la transición sin body (CU-08)', async () => {
+  it('al entregar exige elegir cómo se cobró y lo manda en el body (CU-08)', async () => {
     const tomado = makePedido({ estado: 'TOMADO', repartidorId: delivery._id, tomadoAt: '2026-11-15T22:00:00.000Z' })
-    let body: string | undefined
+    let body: unknown
     server.use(
       http.get(`${API}/pedidos`, () => HttpResponse.json(paginated([tomado]))),
       http.post(`${API}/pedidos/:id/entregar`, async ({ request }) => {
-        body = await request.text()
-        return HttpResponse.json({ ...tomado, estado: 'ENTREGADO' })
+        body = await request.json()
+        return HttpResponse.json({ ...tomado, estado: 'ENTREGADO', pagoDirectoVendedor: true, montoTotal: 0 })
       }),
     )
     const { user } = renderApp('/entregas?tab=pendientes', { usuario: delivery })
 
     await user.click(await screen.findByRole('button', { name: /Marcar como entregado/ }))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument()
+    const confirmar = within(dialog).getByRole('button', { name: 'Sí, fue entregado' })
+    expect(within(dialog).getByRole('radio', { name: /Transferencia al vendedor/ })).not.toBeChecked()
+    expect(within(dialog).getByRole('radio', { name: /Cobro contraentrega/ })).not.toBeChecked()
+    expect(confirmar).toBeDisabled()
+
+    await user.click(within(dialog).getByRole('radio', { name: /Transferencia al vendedor/ }))
+    expect(confirmar).toBeEnabled()
+    await user.click(confirmar)
+
+    expect(await screen.findByText(/marcado como entregado/)).toBeInTheDocument()
+    expect(body).toEqual({ pagoDirectoVendedor: true })
+  })
+
+  it('cobro contraentrega manda pagoDirectoVendedor false aunque el vendedor haya cargado pago directo', async () => {
+    const tomado = makePedido({ estado: 'TOMADO', repartidorId: delivery._id, pagoDirectoVendedor: true, montoTotal: 0 })
+    let body: unknown
+    server.use(
+      http.get(`${API}/pedidos`, () => HttpResponse.json(paginated([tomado]))),
+      http.post(`${API}/pedidos/:id/entregar`, async ({ request }) => {
+        body = await request.json()
+        return HttpResponse.json({ ...tomado, estado: 'ENTREGADO', pagoDirectoVendedor: false })
+      }),
+    )
+    const { user } = renderApp('/entregas?tab=pendientes', { usuario: delivery })
+
+    await user.click(await screen.findByRole('button', { name: /Marcar como entregado/ }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('radio', { name: /Cobro contraentrega/ }))
     await user.click(within(dialog).getByRole('button', { name: 'Sí, fue entregado' }))
 
     expect(await screen.findByText(/marcado como entregado/)).toBeInTheDocument()
-    expect(body).toBe('')
+    expect(body).toEqual({ pagoDirectoVendedor: false })
+  })
+
+  it('el detalle de un pedido entregado muestra cómo se cobró, al vendedor y al delivery', async () => {
+    const entregado = makePedido({ estado: 'ENTREGADO', repartidorId: delivery._id, pagoDirectoVendedor: true, montoTotal: 0, entregadoAt: '2026-11-15T23:15:00.000Z' })
+    server.use(http.get(`${API}/pedidos/:id`, () => HttpResponse.json(entregado)))
+    const vista = renderApp(`/pedidos/${entregado._id}`, { usuario: makeUsuario('VENDEDOR') })
+    expect(await screen.findByText('Transferencia al vendedor')).toBeInTheDocument()
+    vista.unmount()
+
+    server.use(http.get(`${API}/pedidos/:id`, () => HttpResponse.json({ ...entregado, pagoDirectoVendedor: false, montoTotal: 25000 })))
+    renderApp(`/entregas/${entregado._id}`, { usuario: delivery })
+    expect(await screen.findByText('Cobro contraentrega')).toBeInTheDocument()
   })
 
   it('un pedido con pago directo le avisa al delivery que no cobre', async () => {

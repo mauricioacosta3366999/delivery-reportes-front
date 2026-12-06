@@ -1,9 +1,12 @@
 import { useState } from 'react'
-import { ConfirmDialog } from '@/components/ui/Dialog'
+import { Button } from '@/components/ui/Button'
+import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
 import { useToast } from '@/components/ui/useToast'
 import { ApiError, getErrorMessage } from '@/lib/api/client'
 import { formatGs } from '@/lib/format'
 import { useTransicionPedido, type Transicion } from './api'
+import { metodosCobro, type MetodoCobro } from './cobro'
+import { MetodoCobroSelector } from './components/MetodoCobroSelector'
 import { codigoPedido } from './numero'
 import type { Pedido } from './types'
 
@@ -26,7 +29,7 @@ const copy: Record<Transicion, { titulo: (pedido: Pedido) => string; descripcion
   entregar: {
     titulo: (pedido) => `¿Marcar el pedido ${codigoPedido(pedido)} como entregado?`,
     descripcion: (pedido) =>
-      `Confirmá que entregaste los productos a ${pedido.nombreCliente}. ${
+      `Confirmá que entregaste los productos a ${pedido.nombreCliente} e indicá cómo se cobró. ${
         pedido.pagoDirectoVendedor ? 'El vendedor indicó que el cliente ya le pagó.' : `Tenías que cobrar ${formatGs(pedido.montoTotal)}.`
       } Esta acción no se puede deshacer.`,
     confirmar: 'Sí, fue entregado',
@@ -48,15 +51,20 @@ export function useAccionPedido() {
   const toast = useToast()
   const mutation = useTransicionPedido()
   const [pendiente, setPendiente] = useState<{ pedido: Pedido; accion: Transicion } | null>(null)
+  // Al entregar, el delivery elige cómo se cobró: sin valor por defecto, es obligatorio (CU-08).
+  const [metodo, setMetodo] = useState<MetodoCobro | null>(null)
   function pedir(pedido: Pedido, accion: Transicion) {
+    setMetodo(null)
     setPendiente({ pedido, accion })
   }
 
   function ejecutar() {
     if (!pendiente) return
     const { pedido, accion } = pendiente
+    if (accion === 'entregar' && !metodo) return
+    const body = accion === 'entregar' && metodo ? { pagoDirectoVendedor: metodosCobro[metodo].pagoDirectoVendedor } : undefined
     mutation.mutate(
-      { id: pedido._id, accion },
+      { id: pedido._id, accion, body },
       {
         onSuccess: (actualizado) => toast.success(copy[accion].exito(actualizado)),
         onError: (error) => {
@@ -68,7 +76,28 @@ export function useAccionPedido() {
     )
   }
 
-  const dialogo = pendiente && (
+  const cerrar = () => !mutation.isPending && setPendiente(null)
+
+  const dialogo = pendiente && pendiente.accion === 'entregar' ? (
+    <Dialog
+      open
+      title={copy.entregar.titulo(pendiente.pedido)}
+      description={copy.entregar.descripcion(pendiente.pedido)}
+      onClose={cerrar}
+      footer={
+        <>
+          <Button variant="secondary" onClick={cerrar} disabled={mutation.isPending}>
+            Volver
+          </Button>
+          <Button variant="accent" onClick={ejecutar} loading={mutation.isPending} disabled={!metodo}>
+            {copy.entregar.confirmar}
+          </Button>
+        </>
+      }
+    >
+      <MetodoCobroSelector pedido={pendiente.pedido} value={metodo} onChange={setMetodo} disabled={mutation.isPending} />
+    </Dialog>
+  ) : pendiente && (
     <ConfirmDialog
       open
       title={copy[pendiente.accion].titulo(pendiente.pedido)}
@@ -77,7 +106,7 @@ export function useAccionPedido() {
       tone={copy[pendiente.accion].tone}
       loading={mutation.isPending}
       onConfirm={ejecutar}
-      onClose={() => !mutation.isPending && setPendiente(null)}
+      onClose={cerrar}
     />
   )
 

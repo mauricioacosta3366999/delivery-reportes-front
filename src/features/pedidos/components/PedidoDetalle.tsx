@@ -3,6 +3,7 @@ import { CardSection, DataList } from '@/components/ui/Card'
 import { Icon } from '@/components/ui/Icon'
 import { formatFecha, formatFechaHora, formatGs } from '@/lib/format'
 import { telefonoParaLlamar, whatsappUrl } from '@/lib/telefono'
+import { metodoCobro, metodosCobro } from '../cobro'
 import { ganancia } from '../form'
 import type { Pedido, Ubicacion } from '../types'
 import { enlaceMapa, textoUbicacion } from '../ubicacion'
@@ -120,7 +121,7 @@ export function PedidoDetalle({ pedido, acciones, extra }: { pedido: Pedido; acc
               <dt className="font-semibold">El delivery cobra</dt>
               <dd className="font-extrabold text-azul-900">{formatGs(pedido.montoTotal)}</dd>
             </div>
-            {pedido.pagoDirectoVendedor && <NoCobrar />}
+            {pedido.estado === 'ENTREGADO' ? <CobroEntregado pedido={pedido} /> : pedido.pagoDirectoVendedor && <NoCobrar />}
             <div className="rounded-lg bg-cafe-50 px-3 py-2">
               <div className="flex justify-between gap-3">
                 <dt className="font-semibold text-cafe">A rendir</dt>
@@ -167,6 +168,22 @@ export function NoCobrar({ className = '' }: { className?: string }) {
       <Icon name="check" className="mt-0.5 size-4 shrink-0" />
       No cobrar: el cliente ya le pagó al vendedor.
     </p>
+  )
+}
+
+/** Cómo se cobró un pedido entregado, según lo que indicó el delivery al entregarlo (CU-08). */
+export function CobroEntregado({ pedido }: { pedido: Pedido }) {
+  const metodo = metodosCobro[metodoCobro(pedido)]
+  return (
+    <div className="rounded-lg bg-celeste-50 px-3 py-2">
+      <div className="flex justify-between gap-3">
+        <dt className="font-semibold text-azul-900">Cobro</dt>
+        <dd className="text-right">
+          <span className="block font-extrabold text-azul-900">{metodo.label}</span>
+          <span className="block text-xs text-gris">{metodo.detalle}</span>
+        </dd>
+      </div>
+    </div>
   )
 }
 
