@@ -245,31 +245,29 @@ describe('pedidos asignados (CU-07, CU-12, CU-13)', () => {
     expect(tomarBody).toBe('')
   })
 
-  it('al entregar exige elegir cómo se cobró y lo manda en el body (CU-08)', async () => {
-    const tomado = makePedido({ estado: 'TOMADO', repartidorId: delivery._id, tomadoAt: '2026-11-15T22:00:00.000Z' })
+  it.each([
+    ['contraentrega', false, /Cobro contraentrega/, /Transferencia al vendedor/],
+    ['transferencia al vendedor', true, /Transferencia al vendedor/, /Cobro contraentrega/],
+  ])('al entregar viene marcado lo que cargó el vendedor (%s) y lo manda en el body (CU-08)', async (_caso, pagoDirectoVendedor, marcada, otra) => {
+    const tomado = makePedido({ estado: 'TOMADO', repartidorId: delivery._id, tomadoAt: '2026-11-15T22:00:00.000Z', pagoDirectoVendedor, montoTotal: pagoDirectoVendedor ? 0 : 350000 })
     let body: unknown
     server.use(
       http.get(`${API}/pedidos`, () => HttpResponse.json(paginated([tomado]))),
       http.post(`${API}/pedidos/:id/entregar`, async ({ request }) => {
         body = await request.json()
-        return HttpResponse.json({ ...tomado, estado: 'ENTREGADO', pagoDirectoVendedor: true, montoTotal: 0 })
+        return HttpResponse.json({ ...tomado, estado: 'ENTREGADO' })
       }),
     )
     const { user } = renderApp('/entregas?tab=pendientes', { usuario: delivery })
 
     await user.click(await screen.findByRole('button', { name: /Marcar como entregado/ }))
     const dialog = await screen.findByRole('dialog')
-    const confirmar = within(dialog).getByRole('button', { name: 'Sí, fue entregado' })
-    expect(within(dialog).getByRole('radio', { name: /Transferencia al vendedor/ })).not.toBeChecked()
-    expect(within(dialog).getByRole('radio', { name: /Cobro contraentrega/ })).not.toBeChecked()
-    expect(confirmar).toBeDisabled()
-
-    await user.click(within(dialog).getByRole('radio', { name: /Transferencia al vendedor/ }))
-    expect(confirmar).toBeEnabled()
-    await user.click(confirmar)
+    expect(within(dialog).getByRole('radio', { name: marcada })).toBeChecked()
+    expect(within(dialog).getByRole('radio', { name: otra })).not.toBeChecked()
+    await user.click(within(dialog).getByRole('button', { name: 'Sí, fue entregado' }))
 
     expect(await screen.findByText(/marcado como entregado/)).toBeInTheDocument()
-    expect(body).toEqual({ pagoDirectoVendedor: true })
+    expect(body).toEqual({ pagoDirectoVendedor })
   })
 
   it('cobro contraentrega manda pagoDirectoVendedor false aunque el vendedor haya cargado pago directo', async () => {
@@ -286,6 +284,7 @@ describe('pedidos asignados (CU-07, CU-12, CU-13)', () => {
 
     await user.click(await screen.findByRole('button', { name: /Marcar como entregado/ }))
     const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('radio', { name: /Transferencia al vendedor/ })).toBeChecked()
     await user.click(within(dialog).getByRole('radio', { name: /Cobro contraentrega/ }))
     await user.click(within(dialog).getByRole('button', { name: 'Sí, fue entregado' }))
 

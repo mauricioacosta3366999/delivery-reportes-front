@@ -5,7 +5,7 @@ import { useToast } from '@/components/ui/useToast'
 import { ApiError, getErrorMessage } from '@/lib/api/client'
 import { formatGs } from '@/lib/format'
 import { useTransicionPedido, type Transicion } from './api'
-import { metodosCobro, type MetodoCobro } from './cobro'
+import { metodoCobro, metodosCobro, type MetodoCobro } from './cobro'
 import { MetodoCobroSelector } from './components/MetodoCobroSelector'
 import { codigoPedido } from './numero'
 import type { Pedido } from './types'
@@ -51,10 +51,10 @@ export function useAccionPedido() {
   const toast = useToast()
   const mutation = useTransicionPedido()
   const [pendiente, setPendiente] = useState<{ pedido: Pedido; accion: Transicion } | null>(null)
-  // Al entregar, el delivery elige cómo se cobró: sin valor por defecto, es obligatorio (CU-08).
+  // Al entregar, el delivery confirma cómo se cobró: viene marcado lo que cargó el vendedor y lo puede corregir (CU-08).
   const [metodo, setMetodo] = useState<MetodoCobro | null>(null)
   function pedir(pedido: Pedido, accion: Transicion) {
-    setMetodo(null)
+    setMetodo(accion === 'entregar' ? metodoCobro(pedido) : null)
     setPendiente({ pedido, accion })
   }
 

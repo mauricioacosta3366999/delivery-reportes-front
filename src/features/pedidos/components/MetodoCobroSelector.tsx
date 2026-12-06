@@ -2,7 +2,7 @@ import { formatGs } from '@/lib/format'
 import { metodosCobro, montoContraentrega, type MetodoCobro } from '../cobro'
 import type { Pedido } from '../types'
 
-/** Opciones obligatorias de cobro al entregar: transferencia al vendedor o contraentrega. */
+/** Cómo se cobró al entregar: transferencia al vendedor o contraentrega. Viene marcado lo que cargó el vendedor. */
 export function MetodoCobroSelector({ pedido, value, onChange, disabled }: { pedido: Pedido; value: MetodoCobro | null; onChange: (metodo: MetodoCobro) => void; disabled?: boolean }) {
   const opciones: Array<{ metodo: MetodoCobro; ayuda: string }> = [
     { metodo: 'TRANSFERENCIA_VENDEDOR', ayuda: 'El cliente le pagó directo al vendedor. No cobré nada.' },
